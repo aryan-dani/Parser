@@ -1,36 +1,95 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Resume Parser
 
-## Getting Started
+Full-stack resume scanner: **local hybrid extraction** (PDF text / vision OCR) + **Ollama** for structured JSON, then you confirm fields and we enrich **LinkedIn** (Tavily), **GitHub** (official API), and **portfolio**.
 
-First, run the development server:
+## Stack
+
+| Step | Service | Cost |
+|------|---------|------|
+| Extract PDF text | `unpdf` (local) | Free |
+| OCR images / scanned PDFs | Ollama **Qwen3-VL** (primary) → `tesseract.js` fallback | Free / local |
+| Structure to JSON | Ollama (`qwen2.5:7b-instruct`) with all-required schema | Free / local |
+| LinkedIn URL | Tavily extract → search fallback → Ollama parse | Free tier |
+| GitHub URL | GitHub REST API | Free (optional token) |
+| Portfolio URL | Tavily extract/crawl → Ollama parse | Free tier |
+
+## Setup
+
+1. Install [Ollama](https://ollama.com) and pull models:
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+ollama pull qwen2.5:7b-instruct
+ollama pull qwen3-vl:8b
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`qwen3-vl:8b` is optional but strongly recommended for image resumes and scanned PDFs. Without it, OCR falls back to Tesseract.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+2. Copy env file and fill keys:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+cp .env.example .env.local
+```
 
-## Learn More
+3. Get keys:
+   - **TAVILY_API_KEY** — [Tavily](https://tavily.com)
+   - **GITHUB_TOKEN** (optional) — [GitHub tokens](https://github.com/settings/tokens) for higher rate limits
+   - Ollama runs locally — no Gemini / cloud LLM key needed
 
-To learn more about Next.js, take a look at the following resources:
+4. Install and run:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+npm install
+npm run dev
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Open [http://localhost:3000](http://localhost:3000).
 
-## Deploy on Vercel
+## Flow
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+1. **Upload** — PDF or image (PNG/JPG/WEBP/GIF)
+2. **Confirm** — edit extracted fields; see extraction method, OCR engine, and a preview of the raw extracted text
+3. **Results dossier** — field comparison (Resume | LinkedIn | GitHub | Portfolio), source badges, export JSON, per-source retry with live progress
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## How parsing works (accuracy)
+
+1. **PDF with selectable text** → `unpdf` extracts pages
+2. **Image or scanned PDF** → render pages → **Qwen3-VL** transcription (Tesseract fallback)
+3. **Hints** — regex finds emails, phones, bare URLs (`github.com/...`, `www...`), and a probable name from the header
+4. **Ollama structured JSON** — schema forces **every** field required so small models cannot skip `name` / `links`
+5. **Repair pass** — if name or links are still empty, a second targeted header extract fills them
+
+## Enrichment details
+
+- **LinkedIn:** Tavily extract → search (slug-validated) → Ollama structured parse; unverified profiles stay under Sources only
+- **GitHub:** profile, orgs, weighted languages, READMEs, activity; unverified accounts are not merged into primary fields
+- **Portfolio:** only merges experience when a portfolio URL is present on the resume links
+
+## API
+
+### `POST /api/parse`
+
+`multipart/form-data` with field `file`.
+
+Returns `{ resume, links, parseMeta }` where `parseMeta` includes `method`, `ocrEngine`, `charCount`, `textPreview`, and `model`.
+
+### `POST /api/enrich`
+
+JSON body `{ resume, links, sources?: ["linkedin"|"github"|"portfolio"], previous? }`.
+
+Streams **SSE** events:
+- `{ type: "step", source, status }` — progress
+- `{ type: "result", linkedin, github, portfolio, merged, errors? }` — final payload
+
+## Notes
+
+- Keep Ollama running (`ollama serve`) while parsing/enriching.
+- First vision OCR call can take 30–90s while `qwen3-vl:8b` loads into memory.
+- LinkedIn often blocks direct scrapes; Tavily may return partial public snippets.
+- GitHub enrichment works for public users without a token (stricter rate limits).
+- Session state for the UI lives in `sessionStorage` (no database in v1).
+
+## Tests
+
+```bash
+npm test
+```

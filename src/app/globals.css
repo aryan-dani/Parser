@@ -1,26 +1,205 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg: #f6f3ee;
+  --bg-elevated: #fffcf8;
+  --ink: #1a1714;
+  --muted: #6f6860;
+  --line: #e8e1d6;
+  --accent: #0d6e66;
+  --accent-soft: #d8f3ef;
+  --accent-ink: #0f4f49;
+  --warn: #9a6700;
+  --warn-soft: #fff6e5;
+  --danger: #b42318;
+  --success: #0f6b4c;
+  --success-soft: #e6f6ef;
+  --surface-muted: #f0ebe3;
+  --github: #1f2328;
+  --linkedin: #0a66c2;
+  --shadow: 0 20px 50px -28px rgb(26 23 20 / 28%);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-background: var(--bg);
+  --color-foreground: var(--ink);
+  --font-sans: var(--font-body);
+  --font-display: var(--font-display);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background:
+    radial-gradient(900px 520px at 8% -8%, #cfeee9 0%, transparent 55%),
+    radial-gradient(800px 480px at 100% 0%, #f0e2d0 0%, transparent 48%),
+    linear-gradient(180deg, #f8f5f0 0%, var(--bg) 40%);
+  color: var(--ink);
+  font-family: var(--font-body), system-ui, sans-serif;
+  min-height: 100vh;
+}
+
+.font-display {
+  font-family: var(--font-display), Georgia, serif;
+}
+
+.surface {
+  background: color-mix(in srgb, var(--bg-elevated) 94%, white);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: 999px;
+  padding: 0.12rem 0.5rem;
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.badge-resume {
+  background: #e7f7f2;
+  color: var(--accent-ink);
+}
+
+.badge-linkedin {
+  background: #e8f1fb;
+  color: var(--linkedin);
+}
+
+.badge-github {
+  background: #eef0f2;
+  color: var(--github);
+}
+
+.input {
+  width: 100%;
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 0.75rem;
+  padding: 0.7rem 0.85rem;
+  color: var(--ink);
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.badge-portfolio {
+  background: #f5ebe0;
+  color: #7c4a1e;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  border-radius: 0.55rem;
+  padding: 0.65rem 1.1rem;
+  font-weight: 600;
+  font-size: 0.875rem;
+  letter-spacing: 0.01em;
+  transition: transform 0.15s, background 0.15s, opacity 0.15s, box-shadow 0.15s;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn:not(:disabled):hover {
+  transform: translateY(-1px);
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: white;
+  box-shadow: 0 10px 24px -14px color-mix(in srgb, var(--accent) 80%, black);
+}
+
+.btn-primary:not(:disabled):hover {
+  background: #0b8278;
+}
+
+.btn-ghost {
+  background: white;
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+
+.btn-ghost:not(:disabled):hover {
+  background: #fffcf8;
+  border-color: color-mix(in srgb, var(--accent) 25%, var(--line));
+}
+
+.line-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.line-clamp-3 {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.timeline-item {
+  position: relative;
+  padding-left: 1.35rem;
+}
+
+.timeline-item::before {
+  content: "";
+  position: absolute;
+  left: 0.2rem;
+  top: 0.45rem;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.timeline-item:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 0.4rem;
+  top: 1.15rem;
+  bottom: -0.85rem;
+  width: 1.5px;
+  background: var(--line);
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fade-up {
+  animation: fade-up 0.45s ease-out both;
+}
+
+.fade-up-delay-1 {
+  animation-delay: 0.06s;
+}
+.fade-up-delay-2 {
+  animation-delay: 0.12s;
+}
+.fade-up-delay-3 {
+  animation-delay: 0.18s;
 }
