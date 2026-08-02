@@ -3,12 +3,24 @@ import type { OllamaChatOptions } from "./types";
 const DEFAULT_BASE = "http://127.0.0.1:11434";
 const DEFAULT_MODEL = "qwen2.5:7b-instruct";
 const DEFAULT_VISION = "qwen3-vl:8b";
+const DEFAULT_KEEP_ALIVE = "30m";
+const HEALTH_CACHE_TTL_MS = 60_000;
+
+type HealthCache = {
+  at: number;
+  ok: boolean;
+  models: string[];
+};
+
+let healthCache: HealthCache | null = null;
+let visionWarmPromise: Promise<void> | null = null;
 
 export function getOllamaConfig() {
   return {
     baseUrl: (process.env.OLLAMA_BASE_URL || DEFAULT_BASE).replace(/\/$/, ""),
     model: process.env.OLLAMA_MODEL || DEFAULT_MODEL,
     visionModel: process.env.OLLAMA_VISION_MODEL || DEFAULT_VISION,
+    keepAlive: process.env.OLLAMA_KEEP_ALIVE || DEFAULT_KEEP_ALIVE,
   };
 }
 
@@ -27,14 +39,25 @@ export class OllamaError extends Error {
   }
 }
 
-export async function checkOllamaHealth(): Promise<{ ok: boolean; models: string[] }> {
+export async function checkOllamaHealth(force = false): Promise<{ ok: boolean; models: string[] }> {
+  const now = Date.now();
+  if (!force && healthCache && now - healthCache.at < HEALTH_CACHE_TTL_MS) {
+    return { ok: healthCache.ok, models: healthCache.models };
+  }
+
   const { baseUrl } = getOllamaConfig();
   try {
     const res = await fetch(`${baseUrl}/api/tags`, { signal: AbortSignal.timeout(5000) });
-    if (!res.ok) return { ok: false, models: [] };
+    if (!res.ok) {
+      healthCache = { at: now, ok: false, models: [] };
+      return { ok: false, models: [] };
+    }
     const data = (await res.json()) as { models?: { name: string }[] };
-    return { ok: true, models: (data.models || []).map((m) => m.name) };
+    const models = (data.models || []).map((m) => m.name);
+    healthCache = { at: now, ok: true, models };
+    return { ok: true, models };
   } catch {
+    healthCache = { at: now, ok: false, models: [] };
     return { ok: false, models: [] };
   }
 }
@@ -71,6 +94,35 @@ export async function hasExactVisionModel(): Promise<boolean> {
   return modelInstalled(models, visionModel);
 }
 
+/**
+ * Non-blocking warm-up so the first real parse does not pay full VL cold start alone.
+ * Safe to call multiple times — only one in-flight warm request.
+ */
+export function warmVisionModelOnce(): void {
+  if (visionWarmPromise) return;
+  visionWarmPromise = (async () => {
+    try {
+      if (!(await hasExactVisionModel())) return;
+      const { baseUrl, visionModel, keepAlive } = getOllamaConfig();
+      // Tiny generate to load weights into memory; ignore failures.
+      await fetch(`${baseUrl}/api/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: visionModel,
+          stream: false,
+          keep_alive: keepAlive,
+          messages: [{ role: "user", content: "ping" }],
+          options: { temperature: 0, num_predict: 1 },
+        }),
+        signal: AbortSignal.timeout(60_000),
+      });
+    } catch {
+      // ignore warm-up errors
+    }
+  })();
+}
+
 function friendlyOllamaError(err: unknown, model: string, baseUrl: string): OllamaError {
   const msg = err instanceof Error ? err.message : String(err);
   if (/ECONNREFUSED|fetch failed|NetworkError|AbortError|timeout/i.test(msg)) {
@@ -98,7 +150,7 @@ function parseJsonContent(text: string): unknown {
  * Chat completion with JSON schema format (Ollama structured outputs).
  */
 export async function ollamaChatJson<T = unknown>(options: OllamaChatOptions): Promise<T> {
-  const { baseUrl, model } = getOllamaConfig();
+  const { baseUrl, model, keepAlive } = getOllamaConfig();
 
   let response: Response;
   try {
@@ -108,6 +160,7 @@ export async function ollamaChatJson<T = unknown>(options: OllamaChatOptions): P
       body: JSON.stringify({
         model,
         stream: false,
+        keep_alive: keepAlive,
         format: options.schema,
         options: {
           temperature: options.temperature ?? 0.1,
@@ -155,10 +208,12 @@ export async function ollamaChatVision(options: {
   prompt: string;
   imagesBase64: string[];
   temperature?: number;
+  /** Skip /api/tags when caller already verified the vision model. */
+  skipModelCheck?: boolean;
 }): Promise<string> {
-  const { baseUrl, visionModel } = getOllamaConfig();
+  const { baseUrl, visionModel, keepAlive } = getOllamaConfig();
 
-  if (!(await hasExactVisionModel())) {
+  if (!options.skipModelCheck && !(await hasExactVisionModel())) {
     throw new OllamaError(
       `Vision model "${visionModel}" is not installed. Run: ollama pull ${visionModel}`
     );
@@ -172,6 +227,7 @@ export async function ollamaChatVision(options: {
       body: JSON.stringify({
         model: visionModel,
         stream: false,
+        keep_alive: keepAlive,
         options: {
           temperature: options.temperature ?? 0,
         },

@@ -120,6 +120,8 @@ export default function ConfirmPage() {
   const [otherLinksText, setOtherLinksText] = useState("");
   const [metaName, setMetaName] = useState("");
   const [parseMeta, setParseMeta] = useState<ParseMeta | null>(null);
+  const [candidateId, setCandidateId] = useState<string | null>(null);
+  const [indexError, setIndexError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [enrichSteps, setEnrichSteps] = useState<
@@ -137,6 +139,8 @@ export default function ConfirmPage() {
     setOtherLinksText((session.resume.links.other || []).join("\n"));
     setMetaName(session.parseMeta.filename);
     setParseMeta(session.parseMeta);
+    setCandidateId(session.candidateId || null);
+    setIndexError(session.indexError || null);
   }, [router]);
 
   const linksPreview = useMemo(() => {
@@ -284,6 +288,21 @@ export default function ConfirmPage() {
           From <span className="font-medium text-[var(--ink)]">{metaName}</span>. Fix anything before
           we enrich LinkedIn, GitHub, and portfolio.
         </p>
+        {candidateId && (
+          <p className="mt-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+            Indexed in Semantic Search — candidate id:{" "}
+            <code className="font-mono text-xs">{candidateId}</code>
+            <span className="mt-1 block text-emerald-800/80">
+              Job matches will appear on the Results step after you confirm &amp; enrich.
+            </span>
+          </p>
+        )}
+        {indexError && !candidateId && (
+          <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            Semantic Search index skipped: {indexError}. Parse still succeeded — start Search on
+            :8001 and re-upload if you need indexing.
+          </p>
+        )}
         {parseMeta && (
           <div className="mt-3 flex flex-wrap gap-2 text-xs">
             <span className="rounded-md bg-[var(--accent-soft)] px-2.5 py-1 font-medium text-[var(--accent-ink)]">

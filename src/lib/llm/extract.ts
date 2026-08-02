@@ -249,6 +249,14 @@ function needsHeaderRepair(resume: ParsedResume): boolean {
   return noName || noLinks;
 }
 
+/** Regex hints already cover identity — skip a second LLM repair pass. */
+function hintsSufficientForHeader(corpus: DocumentCorpus): boolean {
+  const hasName = Boolean(corpus.hints.probableName?.trim());
+  const hasContact =
+    corpus.hints.urls.length > 0 || corpus.hints.emails.length > 0;
+  return hasName && hasContact;
+}
+
 async function repairHeader(
   corpus: DocumentCorpus,
   resume: ParsedResume
@@ -337,7 +345,8 @@ export async function parseResumeFromCorpus(
   resume.links = normalizeLinks(resume.links);
   resume = postProcessResume(resume);
 
-  if (needsHeaderRepair(resume)) {
+  // Skip second LLM pass when regex hints already supplied name + contact URLs/emails
+  if (needsHeaderRepair(resume) && !hintsSufficientForHeader(corpus)) {
     resume = await repairHeader(corpus, resume);
     resume = applyHints(resume, corpus);
     resume.links = normalizeLinks(resume.links);

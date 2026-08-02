@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Collapsible } from "@/components/Collapsible";
 import { FieldCompare } from "@/components/FieldCompare";
 import { StepIndicator } from "@/components/StepIndicator";
@@ -17,13 +17,16 @@ import { enrichViaSse } from "@/lib/enrich-client";
 import { formatDateRange } from "@/lib/dates";
 import { mergeProfiles } from "@/lib/merge";
 import { clearSession, loadSession, saveSession } from "@/lib/session";
+import { matchJobsForResume } from "@/lib/semantic-search";
 import type {
   EnrichResponse,
   EnrichSource,
   FieldSource,
+  JobMatch,
   SessionPayload,
   SourcedField,
 } from "@/lib/types";
+import { JobMatchesPanel } from "@/components/JobMatchesPanel";
 
 function Section({
   title,
@@ -82,6 +85,9 @@ export default function ResultsPage() {
   const [copied, setCopied] = useState<"text" | "md" | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const [tab, setTab] = useState<"profile" | "sources">("profile");
+  const [jobsLoading, setJobsLoading] = useState(false);
+  const [jobsCompared, setJobsCompared] = useState<number | undefined>(undefined);
+  const jobsFetchStarted = useRef(false);
 
   useEffect(() => {
     const s = loadSession();
@@ -104,6 +110,50 @@ export default function ResultsPage() {
     saveSession(next);
     setSession(next);
   }, [router]);
+
+  const fetchJobMatches = async (s: SessionPayload, force = false) => {
+    if (!force && Array.isArray(s.matchedJobs)) {
+      return;
+    }
+    setJobsLoading(true);
+    try {
+      const result = await matchJobsForResume({
+        candidateId: s.candidateId,
+        resume: s.resume,
+        rawText: s.parseMeta?.textPreview,
+        topK: 10,
+        environment: "development",
+      });
+      const matchedJobs: JobMatch[] = result.jobs || [];
+      const jobsMatchError = result.success
+        ? undefined
+        : result.message || "Could not match jobs";
+      const next: SessionPayload = {
+        ...s,
+        matchedJobs,
+        jobsMatchError,
+      };
+      saveSession(next);
+      setSession(next);
+      setJobsCompared(result.total_jobs_compared);
+    } catch (err) {
+      const jobsMatchError =
+        err instanceof Error ? err.message : "Could not reach Semantic Search";
+      const next: SessionPayload = { ...s, matchedJobs: [], jobsMatchError };
+      saveSession(next);
+      setSession(next);
+    } finally {
+      setJobsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!session?.enrichment) return;
+    if (jobsFetchStarted.current) return;
+    jobsFetchStarted.current = true;
+    void fetchJobMatches(session);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once when session first ready
+  }, [session?.enrichment]);
 
   const enrichment = session?.enrichment;
   const merged = enrichment?.merged;
@@ -263,6 +313,16 @@ export default function ResultsPage() {
         model={session.parseMeta.model}
         method={session.parseMeta.method}
         actions={headerActions}
+      />
+
+      <JobMatchesPanel
+        jobs={session.matchedJobs || []}
+        loading={jobsLoading}
+        error={session.jobsMatchError}
+        totalCompared={jobsCompared}
+        onRetry={() => {
+          void fetchJobMatches(session, true);
+        }}
       />
 
       {(errors?.linkedin ||

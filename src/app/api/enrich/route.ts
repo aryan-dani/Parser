@@ -61,8 +61,26 @@ export async function POST(req: Request) {
   const stream = new ReadableStream({
     async start(controller) {
       const enc = new TextEncoder();
+      let closed = false;
+
+      const close = () => {
+        if (closed) return;
+        closed = true;
+        try {
+          controller.close();
+        } catch {
+          /* already closed (client abort) */
+        }
+      };
+
       const send = (payload: unknown) => {
-        controller.enqueue(enc.encode(sseEncode(payload)));
+        if (closed) return;
+        try {
+          controller.enqueue(enc.encode(sseEncode(payload)));
+        } catch {
+          // Client disconnected or stream already closed — stop further writes.
+          closed = true;
+        }
       };
 
       const emitStep = (source: string, status: StepStatus, detail?: string) => {
@@ -145,6 +163,8 @@ export async function POST(req: Request) {
 
         await Promise.all([runLinkedIn(), runGitHub(), runPortfolio()]);
 
+        if (closed) return;
+
         emitStep("merge", "running");
         const body: EnrichResponse = buildEnrichResponse(
           resume,
@@ -168,8 +188,11 @@ export async function POST(req: Request) {
         const message = error instanceof Error ? error.message : "Enrichment failed";
         send({ type: "error", error: message });
       } finally {
-        controller.close();
+        close();
       }
+    },
+    cancel() {
+      // Client aborted — start() finally will also try close; guarded there.
     },
   });
 

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
 import type { ParseResponse } from "@/lib/types";
 import { clearSession, saveSession, sessionFromParse } from "@/lib/session";
+import { indexParsedResume } from "@/lib/semantic-search";
 import { StepIndicator } from "@/components/StepIndicator";
 
 const ACCEPT = ".pdf,.png,.jpg,.jpeg,.webp,.gif,application/pdf,image/*";
@@ -52,7 +53,29 @@ export default function UploadPage() {
       if (!res.ok) throw new Error(data.error || "Parse failed");
       const parsed = data as ParseResponse;
       clearSession();
-      saveSession(sessionFromParse(parsed));
+      const session = sessionFromParse(parsed);
+
+      // Index into Semantic Search (non-blocking for UX if it fails)
+      try {
+        const indexed = await indexParsedResume({
+          resume: parsed.resume,
+          parseMeta: parsed.parseMeta,
+          environment: "development",
+        });
+        if (indexed.success && indexed.candidate_id) {
+          session.candidateId = indexed.candidate_id;
+        } else {
+          session.indexError =
+            indexed.message || "Failed to index into Semantic Search";
+        }
+      } catch (indexErr) {
+        session.indexError =
+          indexErr instanceof Error
+            ? indexErr.message
+            : "Failed to reach Semantic Search";
+      }
+
+      saveSession(session);
       router.push("/confirm");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Parse failed");

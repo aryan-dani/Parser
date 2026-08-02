@@ -34,6 +34,7 @@ cp .env.example .env.local
    - **TAVILY_API_KEY** — [Tavily](https://tavily.com)
    - **GITHUB_TOKEN** (optional) — [GitHub tokens](https://github.com/settings/tokens) for higher rate limits
    - Ollama runs locally — no Gemini / cloud LLM key needed
+   - **NEXT_PUBLIC_SEMANTIC_SEARCH_URL** — Semantic Search base URL (default `http://127.0.0.1:8001`) so parsed resumes are indexed for search
 
 4. Install and run:
 
@@ -42,21 +43,44 @@ npm install
 npm run dev
 ```
 
+Or start **Parser + Semantic Search together** from this repo (PowerShell):
+
+```powershell
+.\start-dev.ps1
+# optional: .\start-dev.ps1 -SearchPort 8002 -ParserPort 3000
+.\stop-dev.ps1   # when finished
+```
+
+This opens two console windows (Search API + Next.js). Requires the sibling `SemanticSearch` repo and its `.venv` already set up.
+
 Open [http://localhost:3000](http://localhost:3000).
 
 ## Flow
 
-1. **Upload** — PDF or image (PNG/JPG/WEBP/GIF)
-2. **Confirm** — edit extracted fields; see extraction method, OCR engine, and a preview of the raw extracted text
-3. **Results dossier** — field comparison (Resume | LinkedIn | GitHub | Portfolio), source badges, export JSON, per-source retry with live progress
+1. **Upload** — PDF or image (PNG/JPG/WEBP/GIF); after parse, resumes are sent to Semantic Search `POST /api/v1/candidates/from-parsed`
+2. **Confirm** — edit extracted fields; see extraction method, OCR engine, Semantic Search candidate id, and a preview of the raw extracted text. Job matches appear after the next step.
+3. **Results dossier** — field comparison (Resume | LinkedIn | GitHub | Portfolio), **Matching jobs** ranked from MongoDB `jobpostings`, source badges, export JSON, per-source retry with live progress
 
 ## How parsing works (accuracy)
 
-1. **PDF with selectable text** → `unpdf` extracts pages
-2. **Image or scanned PDF** → render pages → **Qwen3-VL** transcription (Tesseract fallback)
+1. **PDF with selectable text** → `unpdf` extracts pages (≥200 chars skips VLM)
+2. **Image or scanned PDF** → render at ~1.25× scale (max 3 pages), downscale longest edge ≤1280px as JPEG → **Qwen3-VL** transcription (1–2 pages batched in one call; Tesseract fallback)
 3. **Hints** — regex finds emails, phones, bare URLs (`github.com/...`, `www...`), and a probable name from the header
 4. **Ollama structured JSON** — schema forces **every** field required so small models cannot skip `name` / `links`
-5. **Repair pass** — if name or links are still empty, a second targeted header extract fills them
+5. **Repair pass** — only if name or links are still empty *and* regex hints did not already supply name + URL/email
+
+### Faster OCR defaults
+
+Scanned/image resumes use smaller images and keep Ollama models warm (`OLLAMA_KEEP_ALIVE`, default `30m`). Override in `.env.local`:
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `OCR_SCALE` | `1.25` | PDF page render scale |
+| `OCR_MAX_PAGES` | `3` | Max pages sent to VLM |
+| `OCR_MAX_EDGE` | `1280` | Longest edge after downscale (px) |
+| `OLLAMA_KEEP_ALIVE` | `30m` | Keep VL + text models loaded |
+
+Parse route `maxDuration` is **300s** so multi-page OCR is not killed mid-flight.
 
 ## Enrichment details
 
@@ -83,7 +107,7 @@ Streams **SSE** events:
 ## Notes
 
 - Keep Ollama running (`ollama serve`) while parsing/enriching.
-- First vision OCR call can take 30–90s while `qwen3-vl:8b` loads into memory.
+- First vision OCR call can take 30–90s while `qwen3-vl:8b` loads; later parses are much faster with `OLLAMA_KEEP_ALIVE`.
 - LinkedIn often blocks direct scrapes; Tavily may return partial public snippets.
 - GitHub enrichment works for public users without a token (stricter rate limits).
 - Session state for the UI lives in `sessionStorage` (no database in v1).

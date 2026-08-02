@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { extractDocument } from "@/lib/document/extract";
 import { parseResumeFromCorpus } from "@/lib/llm/extract";
-import { OllamaError } from "@/lib/llm/ollama";
+import { OllamaError, warmVisionModelOnce } from "@/lib/llm/ollama";
 import type { ParseResponse } from "@/lib/types";
 
 export const runtime = "nodejs";
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 const ALLOWED = new Set([
   "application/pdf",
@@ -28,6 +28,9 @@ function sniffMime(filename: string, declared: string): string {
 }
 
 export async function POST(req: Request) {
+  // Non-blocking: load VL weights early so concurrent OCR pays less cold-start cost
+  warmVisionModelOnce();
+
   try {
     const form = await req.formData();
     const file = form.get("file");

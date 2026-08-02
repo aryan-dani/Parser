@@ -240,9 +240,27 @@ export interface EnrichResponse {
 
 export type EnrichSource = "linkedin" | "github" | "portfolio";
 
+export interface JobMatch {
+  job_id: string;
+  title: string;
+  location?: string;
+  employment_type?: string;
+  job_mode?: string;
+  match_score: number;
+  matched_must_have?: string[];
+  missing_must_have?: string[];
+  matched_nice_to_have?: string[];
+  snippet?: string;
+}
+
 export interface SessionPayload {
   resume: ParsedResume;
   links: ResumeLinks;
   parseMeta: ParseMeta;
   enrichment?: EnrichResponse;
+  /** Set after indexing into Semantic Search */
+  candidateId?: string;
+  indexError?: string;
+  matchedJobs?: JobMatch[];
+  jobsMatchError?: string;
 }
