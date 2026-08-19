@@ -34,6 +34,10 @@ Rules:
 - Put any other URLs in links.other (or links.portfolio for personal sites).
 - Google Forms, Typeform, or project demo URLs belong on the matching project as project.url — NOT in links.other or links.portfolio.
 - skills should be a clean deduplicated list of technical and soft skills mentioned.
+- certifications: list professional certs (AWS, PMP, etc.) with name, optional issuer and date.
+- languages: spoken/written languages when listed.
+- experience.technologies: tools/frameworks used in each role when mentioned.
+- experience.isCurrent: true when end date is Present/current or role is ongoing.
 - notes: briefly mention low-confidence fields or OCR ambiguities if any.
 - Use the HINTS section when present to fill name/email/phone/urls if the body missed them.
 
@@ -175,11 +179,26 @@ function sanitizeEducation(list: EducationEntry[]): EducationEntry[] {
 function sanitizeExperience(list: ExperienceEntry[]): ExperienceEntry[] {
   return list
     .filter((e) => e.company?.trim() && e.title?.trim())
-    .map((e) => ({
-      ...e,
-      startDate: e.startDate?.includes("T") ? e.startDate.slice(0, 7) : e.startDate,
-      endDate: e.endDate?.includes("T") ? e.endDate.slice(0, 7) : e.endDate,
-    }));
+    .map((e) => {
+      let startDate = e.startDate?.includes("T") ? e.startDate.slice(0, 7) : e.startDate;
+      let endDate = e.endDate?.includes("T") ? e.endDate.slice(0, 7) : e.endDate;
+      const isCurrent =
+        e.isCurrent ?? (!endDate?.trim() || /present|current|now/i.test(endDate));
+
+      const yearRe = /(?:19|20)\d{2}/;
+      const startY = startDate ? Number(yearRe.exec(startDate)?.[0]) : null;
+      const endY = endDate && !isCurrent ? Number(yearRe.exec(endDate)?.[0]) : null;
+      if (startY != null && endY != null && endY < startY) {
+        endDate = isCurrent ? endDate : "";
+      }
+
+      return {
+        ...e,
+        startDate,
+        endDate,
+        isCurrent,
+      };
+    });
 }
 
 export function applyHints(resume: ParsedResume, corpus: DocumentCorpus): ParsedResume {
@@ -338,6 +357,10 @@ export async function parseResumeFromCorpus(
     education: sanitizeEducation(parsed.education ?? []),
     experience: sanitizeExperience(parsed.experience ?? []),
     projects: parsed.projects ?? [],
+    certifications: parsed.certifications ?? [],
+    languages: parsed.languages ?? [],
+    awards: parsed.awards ?? [],
+    achievements: parsed.achievements ?? [],
     links,
   });
 

@@ -1,0 +1,33 @@
+# Parser + Ollama for microservice deployments
+services:
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    # Uncomment for NVIDIA GPU:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+  parser:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_MODEL: qwen2.5:7b-instruct
+      OLLAMA_VISION_MODEL: qwen3-vl:8b
+      OLLAMA_KEEP_ALIVE: 30m
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      NEXT_PUBLIC_SEMANTIC_SEARCH_URL: ${SEMANTIC_SEARCH_URL:-http://host.docker.internal:8010}
+    depends_on:
+      - ollama
+
+volumes:
+  ollama_data:

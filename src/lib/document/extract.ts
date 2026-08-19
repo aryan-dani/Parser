@@ -99,7 +99,8 @@ function packageCorpus(
   pages: string[],
   method: ExtractMethod,
   pageCount?: number,
-  ocrEngine: OcrEngine = "none"
+  ocrEngine: OcrEngine = "none",
+  hasPdfLayout = false
 ): DocumentCorpus {
   const parts = pages
     .map((p, i) => {
@@ -116,6 +117,7 @@ function packageCorpus(
     pageCount,
     ocrEngine,
     hints: extractHints(text),
+    hasPdfLayout: hasPdfLayout || undefined,
   };
 }
 
@@ -208,12 +210,12 @@ async function ocrImageBuffer(buffer: Buffer): Promise<{ text: string; engine: O
   return { text: tess, engine: "tesseract" };
 }
 
-async function extractPdfText(buffer: Buffer): Promise<{ pages: string[]; totalPages: number }> {
+async function extractPdfText(buffer: Buffer): Promise<{ pages: string[]; totalPages: number; hasLayout: boolean }> {
   const { extractText, getDocumentProxy } = await import("unpdf");
   const pdf = await getDocumentProxy(new Uint8Array(buffer));
   const result = await extractText(pdf, { mergePages: false });
   const pages = Array.isArray(result.text) ? result.text : [String(result.text)];
-  return { pages, totalPages: result.totalPages };
+  return { pages, totalPages: result.totalPages, hasLayout: true };
 }
 
 async function renderPdfPagesToJpegBase64(
@@ -294,11 +296,11 @@ export async function extractDocument(
   mimeType: string
 ): Promise<DocumentCorpus> {
   if (mimeType === "application/pdf") {
-    const { pages, totalPages } = await extractPdfText(buffer);
+    const { pages, totalPages, hasLayout } = await extractPdfText(buffer);
     const joinedLen = pages.join("").replace(/\s+/g, " ").trim().length;
 
     if (joinedLen >= TEXT_THRESHOLD) {
-      return packageCorpus(pages, "pdf-text", totalPages, "none");
+      return packageCorpus(pages, "pdf-text", totalPages, "none", hasLayout);
     }
 
     // Text-poor / scanned PDF → render + OCR

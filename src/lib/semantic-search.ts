@@ -1,3 +1,4 @@
+import type { ApplicantDocument } from "./applicant/types";
 import type { JobMatch, ParseMeta, ParsedResume } from "./types";
 
 export type IndexFromParsedResult = {
@@ -23,11 +24,10 @@ function semanticSearchBaseUrl(): string {
 }
 
 /**
- * Index a parsed resume into Semantic Search (Mongo applicants + embedding).
- * Requires Semantic Search running and MongoDB write access.
+ * Index a ProHireX applicant document into Semantic Search (Mongo + embedding).
  */
-export async function indexParsedResume(opts: {
-  resume: ParsedResume;
+export async function indexApplicantDocument(opts: {
+  applicant: ApplicantDocument;
   parseMeta?: ParseMeta;
   environment?: "development" | "production";
 }): Promise<IndexFromParsedResult> {
@@ -41,8 +41,64 @@ export async function indexParsedResume(opts: {
       "x-environment": environment,
     },
     body: JSON.stringify({
+      applicant: opts.applicant,
+      raw_text: opts.applicant.resumeContent,
+      parseMeta: opts.parseMeta
+        ? {
+            filename: opts.parseMeta.filename,
+            mimeType: opts.parseMeta.mimeType,
+            model: opts.parseMeta.model,
+            parsedAt: opts.parseMeta.parsedAt,
+            method: opts.parseMeta.method,
+            charCount: opts.parseMeta.charCount,
+            pageCount: opts.parseMeta.pageCount,
+          }
+        : undefined,
+    }),
+  });
+
+  let data: IndexFromParsedResult;
+  try {
+    data = (await res.json()) as IndexFromParsedResult;
+  } catch {
+    return {
+      success: false,
+      message: `Semantic Search returned non-JSON (HTTP ${res.status})`,
+    };
+  }
+
+  if (!res.ok) {
+    return {
+      success: false,
+      candidate_id: data.candidate_id,
+      message: data.message || `HTTP ${res.status}`,
+    };
+  }
+
+  return data;
+}
+
+/**
+ * Index a parsed resume into Semantic Search (legacy thin resume path).
+ */
+export async function indexParsedResume(opts: {
+  resume: ParsedResume;
+  parseMeta?: ParseMeta;
+  rawText?: string;
+  environment?: "development" | "production";
+}): Promise<IndexFromParsedResult> {
+  const url = `${semanticSearchBaseUrl()}/api/v1/candidates/from-parsed`;
+  const environment = opts.environment || "development";
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-environment": environment,
+    },
+    body: JSON.stringify({
       resume: opts.resume,
-      raw_text: opts.parseMeta?.textPreview || undefined,
+      raw_text: opts.rawText || opts.parseMeta?.textPreview || undefined,
       parseMeta: opts.parseMeta
         ? {
             filename: opts.parseMeta.filename,

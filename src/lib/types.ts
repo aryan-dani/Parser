@@ -19,6 +19,15 @@ export interface ExperienceEntry {
   endDate?: string;
   description?: string;
   highlights?: string[];
+  technologies?: string[];
+  achievements?: string[];
+  isCurrent?: boolean;
+}
+
+export interface CertificationEntry {
+  name: string;
+  issuer?: string;
+  date?: string;
 }
 
 export interface ProjectEntry {
@@ -47,6 +56,10 @@ export interface ParsedResume {
   experience: ExperienceEntry[];
   projects: ProjectEntry[];
   links: ResumeLinks;
+  certifications?: CertificationEntry[];
+  languages?: string[];
+  awards?: string[];
+  achievements?: string[];
   notes?: string;
 }
 

@@ -13,6 +13,8 @@ export interface DocumentCorpus {
     urls: string[];
     probableName?: string;
   };
+  /** Set when PDF text path yields layout items (for contact coords). */
+  hasPdfLayout?: boolean;
 }
 
 /** Minimum extracted chars before we trust PDF text (else OCR). */
