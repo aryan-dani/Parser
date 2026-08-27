@@ -5,12 +5,14 @@ import { parseResumeFromCorpus } from "@/lib/llm/extract";
 import { mapToApplicantDocument } from "@/lib/applicant/mapper";
 import type { ApplicantDocument, ApplicantMetadata } from "@/lib/applicant/types";
 import type { ParseMeta, ParsedResume } from "@/lib/types";
+import { redactWithPyMuPDF } from "@/lib/document/pymupdf-client";
 
 export type ParseFileResult = {
   resume: ParsedResume;
   applicant: ApplicantDocument;
   parseMeta: ParseMeta;
   pdfTextItems?: PdfTextItem[];
+  redactedPdf?: Buffer;
 };
 
 export async function parseResumeFile(opts: {
@@ -18,8 +20,9 @@ export async function parseResumeFile(opts: {
   filename: string;
   mimeType: string;
   metadata?: ApplicantMetadata;
+  redact?: boolean;
 }): Promise<ParseFileResult> {
-  const { buffer, filename, mimeType, metadata } = opts;
+  const { buffer, filename, mimeType, metadata, redact } = opts;
   const corpus = await extractDocument(buffer, mimeType);
   const { resume, model } = await parseResumeFromCorpus(corpus);
 
@@ -56,5 +59,52 @@ export async function parseResumeFile(opts: {
     metadata,
   });
 
-  return { resume, applicant, parseMeta, pdfTextItems };
+  // ── Redaction via PyMuPDF sidecar ──────────────────────────────────────
+  // Instead of the old coordinate-based approach (white rectangles + stream
+  // scrubbing), we now collect PII as plain strings and send them to the
+  // PyMuPDF sidecar, which uses page.search_for() + page.apply_redactions()
+  // to permanently remove the underlying text from the PDF content streams.
+  let redactedPdf: Buffer | undefined;
+  if (redact && mimeType === "application/pdf") {
+    const piiStrings: string[] = [];
+
+    // Collect all PII values from the parsed applicant contact info
+    const { contact } = applicant;
+    if (contact.email) piiStrings.push(contact.email);
+    if (contact.phoneNumber) {
+      piiStrings.push(contact.phoneNumber);
+      // Strip formatting to catch numbers split by spaces or newlines
+      const digitsOnly = contact.phoneNumber.replace(/\D/g, "");
+      if (digitsOnly.length >= 7) piiStrings.push(digitsOnly);
+      // Split by common separators to catch chunks spanning line breaks
+      const chunks = contact.phoneNumber.split(/[\s\-.]+/);
+      for (const chunk of chunks) {
+        if (chunk.length >= 4) piiStrings.push(chunk);
+      }
+    }
+    if (contact.linkedin) piiStrings.push(contact.linkedin);
+    if (contact.github) piiStrings.push(contact.github);
+
+    // Redact the applicant's name, but KEEP THE FIRST NAME VISIBLE
+    if (applicant.name) {
+      const nameParts = applicant.name.split(/\s+/).filter((p) => p.length > 2);
+      if (nameParts.length > 1) {
+        const lastNameParts = nameParts.slice(1);
+        piiStrings.push(lastNameParts.join(" "));
+        piiStrings.push(...lastNameParts);
+      }
+      // If length is 1, it's just a first name, so we don't redact it.
+    }
+
+    console.log("PII Strings sent for redaction:", piiStrings);
+
+    try {
+      redactedPdf = await redactWithPyMuPDF(buffer, piiStrings);
+    } catch (err) {
+      console.warn("PyMuPDF redaction failed:", err);
+    }
+  }
+
+  return { resume, applicant, parseMeta, pdfTextItems, redactedPdf };
 }
+

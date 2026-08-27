@@ -120,6 +120,8 @@ function buildContact(
     phoneNumberCoords: TextCoord | null;
     nameCoords: TextCoord | null;
     lastNameCoords: TextCoord | null;
+    linkedinCoords: TextCoord | null;
+    githubCoords: TextCoord | null;
     coordinates: TextCoord[];
   }
 ) {
@@ -132,8 +134,8 @@ function buildContact(
     other: resume.links.other ?? [],
     emailCoords: coords.emailCoords,
     phoneNumberCoords: coords.phoneNumberCoords,
-    linkedinCoords: null,
-    githubCoords: null,
+    linkedinCoords: coords.linkedinCoords,
+    githubCoords: coords.githubCoords,
     portfolioCoords: null,
     nameCoords: coords.nameCoords,
     lastNameCoords: coords.lastNameCoords,
@@ -155,12 +157,16 @@ export function mapToApplicantDocument(input: MapApplicantInput): ApplicantDocum
           email: resume.email,
           phone: resume.phone,
           name: resume.name,
+          linkedin: resume.links.linkedin,
+          github: resume.links.github,
         })
       : {
           emailCoords: null,
           phoneNumberCoords: null,
           nameCoords: null,
           lastNameCoords: null,
+          linkedinCoords: null,
+          githubCoords: null,
           coordinates: [] as TextCoord[],
         };
 

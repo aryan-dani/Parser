@@ -44,6 +44,9 @@ export async function POST(req: Request) {
     const shouldIndex =
       url.searchParams.get("index") === "true" ||
       req.headers.get("x-index") === "true";
+    const shouldRedact =
+      url.searchParams.get("redact") === "true" ||
+      req.headers.get("x-redact") === "true";
 
     const form = await req.formData();
     const file = form.get("file");
@@ -67,11 +70,12 @@ export async function POST(req: Request) {
     const buffer = Buffer.from(await file.arrayBuffer());
     const metadata = parseMetadata(form.get("metadata"));
 
-    const { applicant, parseMeta } = await parseResumeFile({
+    const { applicant, parseMeta, redactedPdf } = await parseResumeFile({
       buffer,
       filename: file.name,
       mimeType,
       metadata,
+      redact: shouldRedact,
     });
 
     const body: {
@@ -79,7 +83,12 @@ export async function POST(req: Request) {
       parseMeta: typeof parseMeta;
       candidate_id?: string;
       indexError?: string;
+      redactedPdfBase64?: string;
     } = { applicant, parseMeta };
+    
+    if (redactedPdf) {
+      body.redactedPdfBase64 = redactedPdf.toString("base64");
+    }
 
     if (shouldIndex) {
       try {

@@ -58,17 +58,23 @@ describe("normalizeStructuredPayload", () => {
     const out = normalizeStructuredPayload({
       title: "Site",
       skills: ["React", ""],
-      projects: [{ name: "Good" }, { description: "no name" }, { name: "" }],
+      projects: [
+        { name: "Good", technologies: ["Node", "", null] },
+        { description: "no name" },
+        { name: "" },
+      ],
       experience: [
-        { company: "Acme", title: "Dev" },
+        { company: "Acme", title: "Dev", highlights: ["Built app", "", null] },
         { company: "Ghost" },
         { title: "Only title" },
       ],
       links: ["https://a.com", ""],
     }) as Record<string, unknown>;
 
-    expect(out.projects).toEqual([{ name: "Good" }]);
-    expect(out.experience).toEqual([{ company: "Acme", title: "Dev" }]);
+    expect(out.projects).toEqual([{ name: "Good", technologies: ["Node"] }]);
+    expect(out.experience).toEqual([
+      { company: "Acme", title: "Dev", highlights: ["Built app"] },
+    ]);
     expect(out.skills).toEqual(["React"]);
     expect(out.links).toEqual(["https://a.com"]);
   });

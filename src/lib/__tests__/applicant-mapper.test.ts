@@ -140,6 +140,23 @@ describe("PDF contact coords", () => {
     expect(coords.coordinates.length).toBeGreaterThanOrEqual(2);
   });
 
+  it("matches linkedin and github URLs", () => {
+    const items = mergeLineItems([
+      { page: 1, text: "linkedin.com/in/lorichavez", x: 100, y: 100, width: 100, height: 10 },
+      { page: 1, text: "github.com/lori-c", x: 100, y: 80, width: 80, height: 10 },
+    ]);
+
+    const coords = matchContactCoords({
+      items,
+      linkedin: "https://www.linkedin.com/in/lorichavez/",
+      github: "https://github.com/lori-c",
+    });
+
+    expect(coords.linkedinCoords?.type).toBe("linkedin");
+    expect(coords.githubCoords?.type).toBe("github");
+    expect(coords.coordinates.length).toBe(2);
+  });
+
   it("transforms pdf.js matrix to box", () => {
     const box = transformToBox([1, 0, 0, 1, 104.19, 67.25], 124, 13.74);
     expect(box.x).toBeCloseTo(104.19, 1);

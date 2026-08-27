@@ -1,6 +1,6 @@
 /** ProHireX MongoDB `applicants` document shape (parse-owned fields; no _id / embeddings). */
 
-export type CoordType = "email" | "phone" | "lastName" | "name" | "linkedin" | "github" | "portfolio";
+export type CoordType = "email" | "phone" | "lastName" | "name" | "linkedin" | "github" | "portfolio" | "annotation_derived";
 
 export interface TextCoord {
   page: number;

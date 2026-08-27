@@ -92,11 +92,15 @@ export function matchContactCoords(opts: {
   email?: string;
   phone?: string;
   name?: string;
+  linkedin?: string;
+  github?: string;
 }): {
   emailCoords: TextCoord | null;
   phoneNumberCoords: TextCoord | null;
   nameCoords: TextCoord | null;
   lastNameCoords: TextCoord | null;
+  linkedinCoords: TextCoord | null;
+  githubCoords: TextCoord | null;
   coordinates: TextCoord[];
 } {
   const merged = mergeLineItems(opts.items);
@@ -149,5 +153,35 @@ export function matchContactCoords(opts: {
     }
   }
 
-  return { emailCoords, phoneNumberCoords, nameCoords, lastNameCoords, coordinates };
+  let linkedinCoords: TextCoord | null = null;
+  if (opts.linkedin) {
+    const match = opts.linkedin.match(/linkedin\.com\/in\/([^/]+)/i);
+    if (match && match[1]) {
+      const slug = match[1].toLowerCase();
+      for (const item of merged) {
+        if (item.text.toLowerCase().includes(slug)) {
+          linkedinCoords = toCoord(item, "linkedin");
+          coordinates.push(linkedinCoords);
+          break;
+        }
+      }
+    }
+  }
+
+  let githubCoords: TextCoord | null = null;
+  if (opts.github) {
+    const match = opts.github.match(/github\.com\/([^/]+)/i);
+    if (match && match[1]) {
+      const username = match[1].toLowerCase();
+      for (const item of merged) {
+        if (item.text.toLowerCase().includes(username)) {
+          githubCoords = toCoord(item, "github");
+          coordinates.push(githubCoords);
+          break;
+        }
+      }
+    }
+  }
+
+  return { emailCoords, phoneNumberCoords, nameCoords, lastNameCoords, linkedinCoords, githubCoords, coordinates };
 }
