@@ -26,7 +26,7 @@ const EXTRACT_PROMPT = `You are an expert resume parser. Extract structured cand
 
 Rules:
 - Fill EVERY field in the schema. Use an empty string "" only when the document truly lacks that value. Use [] for empty lists.
-- The candidate name is usually the largest / first prominent line at the top of the resume — never leave name empty if a person name is present.
+- The candidate name is usually the largest / first prominent line at the top of the resume — never leave name empty if a person name is present. If the name is written with the surname first (e.g., "PATIL TEJAS SUBHASH"), normalize and reorder it to "First Name [Middle Name] Last Name" format (e.g., "Tejas Subhash Patil") so that the first name is always the first word in the name string.
 - Prefer exact values from the document; do not invent employers, degrees, or dates.
 - Normalize LinkedIn URLs to https://www.linkedin.com/in/... when possible.
 - Normalize GitHub URLs to https://github.com/<username> when possible.
@@ -46,7 +46,7 @@ Return JSON matching the schema exactly.`;
 const HEADER_REPAIR_PROMPT = `Extract ONLY the candidate name, headline/title line, and profile links from this resume header text.
 
 Rules:
-- name: the person's full name (usually the first large line).
+- name: the person's full name (usually the first large line). If the name is written with the surname first (e.g., "PATIL TEJAS SUBHASH"), normalize and reorder it to "First Name [Middle Name] Last Name" format (e.g., "Tejas Subhash Patil") so that the first name is always the first word in the name string.
 - headline: role/title line if present (e.g. "AI Engineering Student & Full Stack Developer"), else "".
 - links.linkedin / links.github / links.portfolio: normalize with https:// when possible.
 - links.other: any remaining profile URLs.

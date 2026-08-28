@@ -82,18 +82,50 @@ export async function parseResumeFile(opts: {
         if (chunk.length >= 4) piiStrings.push(chunk);
       }
     }
-    if (contact.linkedin) piiStrings.push(contact.linkedin);
-    if (contact.github) piiStrings.push(contact.github);
+    // Redact LinkedIn and all its URL variations/slug
+    if (contact.linkedin) {
+      piiStrings.push(contact.linkedin);
+      const withoutProto = contact.linkedin.replace(/^https?:\/\//i, "");
+      piiStrings.push(withoutProto);
+      const withoutWww = withoutProto.replace(/^www\./i, "");
+      piiStrings.push(withoutWww);
+      const match = contact.linkedin.match(/linkedin\.com\/in\/([^/]+)/i);
+      if (match && match[1]) {
+        piiStrings.push(match[1]);
+      }
+    }
+    
+    // Redact GitHub and all its URL variations/slug
+    if (contact.github) {
+      piiStrings.push(contact.github);
+      const withoutProto = contact.github.replace(/^https?:\/\//i, "");
+      piiStrings.push(withoutProto);
+      const withoutWww = withoutProto.replace(/^www\./i, "");
+      piiStrings.push(withoutWww);
+      const match = contact.github.match(/github\.com\/([^/]+)/i);
+      if (match && match[1]) {
+        piiStrings.push(match[1]);
+      }
+    }
+
+    // Redact portfolio variations
+    if (contact.portfolio) {
+      piiStrings.push(contact.portfolio);
+      const withoutProto = contact.portfolio.replace(/^https?:\/\//i, "");
+      piiStrings.push(withoutProto);
+      const withoutWww = withoutProto.replace(/^www\./i, "");
+      piiStrings.push(withoutWww);
+    }
 
     // Redact the applicant's name, but KEEP THE FIRST NAME VISIBLE
     if (applicant.name) {
-      const nameParts = applicant.name.split(/\s+/).filter((p) => p.length > 2);
+      const cleanName = applicant.name.replace(/^(mr|ms|mrs|dr)\.?\s+/i, "");
+      const nameParts = cleanName.split(/\s+/).filter((p) => p.length >= 2);
       if (nameParts.length > 1) {
         const lastNameParts = nameParts.slice(1);
         piiStrings.push(lastNameParts.join(" "));
         piiStrings.push(...lastNameParts);
       }
-      // If length is 1, it's just a first name, so we don't redact it.
     }
 
     console.log("PII Strings sent for redaction:", piiStrings);
